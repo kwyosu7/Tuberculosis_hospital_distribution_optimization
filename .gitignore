@@ -9,8 +9,12 @@ __pycache__/
 # Generated results (regenerate from code)
 data_result/
 
-# Local assistant notes
+# Local assistant notes (shared via Dropbox, not published)
 CLAUDE.md
+CLAUDE.local.md
+notes/
+.claude/
+*conflicted copy*
 
 # Local data link / generated outputs
 data
