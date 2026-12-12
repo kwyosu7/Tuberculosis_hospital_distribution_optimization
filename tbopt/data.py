@@ -261,6 +261,22 @@ def load_district_population(year: int) -> pd.DataFrame:
     return df.rename(columns={"do/si": "sido", "si/gun/gu": "sigungu", "Population": "P"})
 
 
+def load_district_map():
+    """District boundaries (EPSG:5179) with Dryad names: sido, sigungu, geom. 228 districts + Sejong.
+
+    Built by ``scripts/build_district_map.py`` from SGIS boundaries as of 2022-10-01 (vuski/admdongkor, CC BY 4.0).
+    """
+    import geopandas as gpd
+    g = gpd.read_parquet(config.MAP_DIR / "sigungu_2022.parquet")
+    return g.rename(columns={"do/si": "sido", "si/gun/gu": "sigungu"})
+
+
+def load_subdistrict_map():
+    """2022-10-01 boundaries with city sub-districts kept separate (250 units): sggcd, sggnm, sidonm, geom."""
+    import geopandas as gpd
+    return gpd.read_parquet(config.MAP_DIR / "sgg_20221001.parquet")
+
+
 def load_district_deaths(year: int, filtered: bool = False) -> pd.DataFrame:
     """District all-cause deaths in the Dryad layout: sido, sigungu, Deaths, q{age} fractions (KOSIS)."""
     name = f"sigungu_deaths_age_filtered_{year}.csv" if filtered else f"sigungu_deaths_age_{year}.csv"
