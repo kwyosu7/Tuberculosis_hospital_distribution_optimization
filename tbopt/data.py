@@ -119,6 +119,44 @@ def reconstruct_age(df: pd.DataFrame, ages=config.AGE_GROUPS_40) -> pd.DataFrame
     return out
 
 
+def restructure_fractions(frac: pd.DataFrame, G: pd.DataFrame, sido: pd.Series) -> pd.DataFrame:
+    """District age fractions w_{s,t} ∝ (frac_{i,t} / g_{i,t}) g_{s,t}, normalized over t.
+
+    ``frac``: province TB age fractions per district row (n or d), ``G``: district
+    age counts (population or all-cause deaths), same row order and age columns.
+    g_{i,t} is the province fraction of the summed district counts. Multiplying by
+    the district total keeps N_s (D_s) unchanged. If g_{s,t} = g_{i,t}, w = frac.
+    """
+    g_s = G.div(G.sum(axis=1), axis=0).to_numpy()
+    G_i = G.groupby(sido.to_numpy()).sum()
+    g_i = G_i.div(G_i.sum(axis=1), axis=0).reindex(sido.to_numpy()).to_numpy()
+    r = frac.to_numpy() / g_i * g_s
+    with np.errstate(invalid="ignore"):  # province without deaths: all-zero row -> NaN, filtered out later
+        w = r / r.sum(axis=1, keepdims=True)
+    return pd.DataFrame(w, index=frac.index, columns=frac.columns)
+
+
+def apply_district_structure(df: pd.DataFrame, year: int) -> pd.DataFrame:
+    """Replace n{age}, d{age} by district fractions (patients ∝ G^N, deaths ∝ G^D).
+
+    After this, ``reconstruct_age`` gives N_{s,t} = N_s w^N_{s,t} and D_{s,t} = D_s w^D_{s,t}.
+    """
+    keys = ["sido", "sigungu"]
+    pop = df[keys].merge(load_district_population(year), on=keys, how="left", validate="1:1")
+    dth = df[keys].merge(load_district_deaths(year), on=keys, how="left", validate="1:1")
+    ages = list(config.AGE_GROUPS)
+    G_N = pop[[f"g{a}" for a in ages]].mul(pop["P"], axis=0).set_axis(ages, axis=1)
+    G_D = dth[[f"q{a}" for a in ages]].mul(dth["Deaths"], axis=0).set_axis(ages, axis=1)
+    if G_N.isna().any().any() or G_D.isna().any().any():
+        raise ValueError(f"{year}: district population/deaths missing for some districts")
+    out = df.copy()
+    for prefix, G in (("n", G_N), ("d", G_D)):
+        cols = [f"{prefix}{a}" for a in ages]
+        frac = out[cols].set_axis(ages, axis=1)
+        out[cols] = restructure_fractions(frac, G, out["sido"]).to_numpy()
+    return out
+
+
 def filter_districts(df: pd.DataFrame, ages=config.AGE_GROUPS_40) -> pd.DataFrame:
     """Districts used in the analysis.
 
@@ -146,6 +184,10 @@ def add_eta_tilde(df: pd.DataFrame, ages=config.AGE_GROUPS_40) -> pd.DataFrame:
 def preprocess(year: int, data_dir: Path | None = None) -> pd.DataFrame:
     """Raw Dryad table -> filtered table with all model inputs."""
     df = load_district(year, data_dir=data_dir)
+    if config.RECON == "district":
+        df = apply_district_structure(df, year)
+    elif config.RECON != "province":
+        raise ValueError(f"unknown TB_RECON={config.RECON!r}")
     return add_eta_tilde(filter_districts(reconstruct_age(df)))
 
 

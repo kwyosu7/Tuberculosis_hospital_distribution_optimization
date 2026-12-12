@@ -117,3 +117,26 @@ def test_district_deaths_layout():
         f = data.load_district_deaths(y, filtered=True)
         assert list(zip(f.sido, f.sigungu)) == list(zip(*data.preprocess(y)[["sido", "sigungu"]].values.T))
         assert (f[[f"q{a}" for a in config.AGE_GROUPS_40]].to_numpy() > 0).all()  # every 40+ group has deaths
+
+
+# --- district reconstruction (patients ∝ G^N, deaths ∝ G^D)
+def test_restructure_identity_when_district_matches_province():
+    frac = pd.DataFrame([[0.2, 0.3, 0.5], [0.2, 0.3, 0.5], [0.6, 0.4, 0.0]])
+    G = pd.DataFrame([[10, 20, 30], [1, 2, 3], [5, 5, 5]], dtype=float)  # same shape within province A
+    w = data.restructure_fractions(frac, G, pd.Series(["A", "A", "B"]))
+    np.testing.assert_allclose(w.to_numpy(), frac.to_numpy())
+
+
+def test_district_recon_keeps_totals_and_districts(monkeypatch, year):
+    base = data.preprocess(year)
+    monkeypatch.setattr(config, "RECON", "district")
+    new = data.preprocess(year)
+    assert list(zip(new.sido, new.sigungu)) == list(zip(base.sido, base.sigungu))
+    all_ages = config.AGE_GROUPS
+    raw = data.apply_district_structure(data.load_district(year), year)
+    for p in ("n", "d"):
+        s = raw[[f"{p}{a}" for a in all_ages]].sum(axis=1).dropna()
+        np.testing.assert_allclose(s, 1.0)  # so N_s, D_s are preserved
+    # phi age shape now differs between districts of the same province
+    ratio = new[[f"phi_{a}" for a in AGES]].div(new["D"] / new["N"], axis=0)
+    assert ratio.groupby(new["sido"]).std().max().max() > 1e-6

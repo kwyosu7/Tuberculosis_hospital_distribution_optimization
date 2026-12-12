@@ -21,6 +21,10 @@ MAP_DIR = Path(os.environ.get("TB_MAP_DIR", ROOT / "data_aux" / "korea_map"))
 
 YEARS = tuple(range(2014, 2023))
 
+# age reconstruction: "province" (manuscript Eq. 3, province fractions copied to districts)
+# or "district" (province rates times district population / all-cause deaths, see data.py)
+RECON = os.environ.get("TB_RECON", "province")
+
 # 10-year age groups used in the source data
 AGE_GROUPS = ("0_9", "10_19", "20_29", "30_39", "40_49", "50_59", "60_69", "70_79", "80_")
 # age groups used in the model (t = 1, ..., 5)
